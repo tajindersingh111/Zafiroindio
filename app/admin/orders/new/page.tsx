@@ -17,6 +17,7 @@ interface Variation {
   id: string;
   sku?: string;
   price?: number;
+  salePrice?: number;
   stock?: number;
   attributes?: { name: string; value: string }[];
 }
@@ -25,11 +26,28 @@ interface Product {
   slug: string;
   name: string;
   price: number;
+  salePrice?: number;
   sku?: string;
   stock?: number;
-  sizes?: string[];
-  colors?: string[];
   variations?: Variation[];
+}
+
+/** Sizes come from the variations, where the attribute is named "size" (any casing). */
+function sizesOf(p?: Product): string[] {
+  if (!p?.variations?.length) return [];
+  const seen: string[] = [];
+  for (const v of p.variations) {
+    for (const a of v.attributes ?? []) {
+      if (/size/i.test(a.name) && a.value && !seen.includes(a.value)) seen.push(a.value);
+    }
+  }
+  return seen;
+}
+
+/** The variation for a size, so the line shows what that size actually costs. */
+function variationFor(p: Product | undefined, size: string): Variation | undefined {
+  if (!p?.variations?.length || !size) return undefined;
+  return p.variations.find((v) => (v.attributes ?? []).some((a) => /size/i.test(a.name) && a.value === size));
 }
 interface Line { key: string; productId: string; qty: number; size: string; color: string }
 
@@ -91,14 +109,13 @@ export default function NewOrderPage() {
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
-  /** What one line costs, matching how the server prices a variation. Shown as a guide only. */
+  /** What one line costs — sale price first, the same order the catalogue uses. A guide only. */
   function linePrice(l: Line): number {
     const p = byId.get(l.productId);
     if (!p) return 0;
-    const v = p.variations?.find((x) =>
-      (x.attributes ?? []).some((a) => /size/i.test(a.name) && a.value === l.size)
-    );
-    return (v?.price ?? p.price ?? 0) * l.qty;
+    const v = variationFor(p, l.size);
+    const unit = v ? (v.salePrice || v.price || p.price) : (p.salePrice || p.price);
+    return (unit || 0) * l.qty;
   }
   const subtotal = lines.reduce((t, l) => t + linePrice(l), 0);
 
@@ -217,6 +234,7 @@ export default function NewOrderPage() {
           <div className="space-y-3">
             {lines.map((l) => {
               const p = byId.get(l.productId);
+              const sizes = sizesOf(p);
               return (
                 <div key={l.key} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end border-b border-stone/15 pb-3 last:border-0">
                   <div className="md:col-span-5">
@@ -228,9 +246,9 @@ export default function NewOrderPage() {
                   </div>
                   <div className="md:col-span-3">
                     <label className={label}>Size</label>
-                    <select className={field} value={l.size} onChange={(e) => setLine(l.key, { size: e.target.value })} disabled={!p?.sizes?.length}>
-                      <option value="">{p?.sizes?.length ? "Select a size" : "—"}</option>
-                      {(p?.sizes ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
+                    <select className={field} value={l.size} onChange={(e) => setLine(l.key, { size: e.target.value })} disabled={!sizes.length}>
+                      <option value="">{sizes.length ? "Select a size" : "—"}</option>
+                      {sizes.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </div>
                   <div className="md:col-span-2">
