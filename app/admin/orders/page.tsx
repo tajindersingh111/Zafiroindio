@@ -39,7 +39,15 @@ const TYPE_OPTIONS = [
 ];
 
 function fmt(n: number) { return "₹" + n.toLocaleString("en-IN"); }
-function fmtDate(s: string) { return new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }); }
+function fmtDate(s: string) {
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? "—" : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+/** The hour an order came in, so two orders on the same day can be told apart at a glance. */
+function fmtTime(s: string) {
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+}
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -101,7 +109,16 @@ export default function OrdersPage() {
     { key: "paymentMethod", label: "Payment", render: (o) => <span className="text-xs uppercase text-stone">{o.paymentMethod}</span> },
     { key: "type", label: "Type", render: (o) => <StatusBadge status={o.type} /> },
     { key: "status", label: "Status", render: (o) => <StatusBadge status={o.status} /> },
-    { key: "createdAt", label: "Date", render: (o) => <span className="text-xs text-stone">{fmtDate(o.createdAt)}</span> },
+    {
+      key: "createdAt",
+      label: "Date & time",
+      render: (o) => (
+        <span className="text-xs text-stone whitespace-nowrap">
+          {fmtDate(o.createdAt)}
+          <span className="block text-[11px] text-stone/70">{fmtTime(o.createdAt)}</span>
+        </span>
+      ),
+    },
     {
       key: "actions", label: "Actions", render: (o) => (
         <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
