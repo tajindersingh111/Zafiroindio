@@ -142,7 +142,12 @@ export default function OrdersPage() {
       <PageHeader
         title="Orders"
         subtitle={`${total} orders total`}
-        action={<Btn variant="secondary" onClick={fetchOrders} size="sm">Refresh</Btn>}
+        action={
+          <div className="flex items-center gap-2">
+            <Btn variant="secondary" onClick={fetchOrders} size="sm">Refresh</Btn>
+            <Btn size="sm" onClick={() => router.push("/admin/orders/new")}>+ Add order</Btn>
+          </div>
+        }
       />
 
       {/* Filters */}

@@ -40,9 +40,27 @@ interface ReportData {
     abandonedCarts: number;
   };
   revenueChart: { date: string; gross: number; orders: number }[];
+  paymentSplit?: {
+    cod: { orders: number; revenue: number; collected: number };
+    prepaid: { orders: number; revenue: number };
+    total: { orders: number; revenue: number };
+  };
 }
 
-function fmt(n: number) { return "₹" + n.toLocaleString("en-IN"); }
+function fmt(n: number) { return "₹" + Math.round(n).toLocaleString("en-IN"); }
+
+/** Ranges the reports API understands; "custom" is driven by the two date boxes. */
+const RANGES = [
+  { key: "today", label: "Today" },
+  { key: "yesterday", label: "Yesterday" },
+  { key: "7d", label: "7 days" },
+  { key: "30d", label: "30 days" },
+  { key: "month", label: "This month" },
+  { key: "year", label: "This year" },
+  { key: "custom", label: "Custom" },
+] as const;
+
+const RANGE_LABEL: Record<string, string> = Object.fromEntries(RANGES.map((r) => [r.key, r.label]));
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -52,10 +70,17 @@ export default function AdminDashboardPage() {
   const [insights, setInsights] = useState<string[]>([]);
   const [goalsConfig, setGoalsConfig] = useState({ monthly: 500000, yearly: 6000000 });
   const [editingGoals, setEditingGoals] = useState(false);
+  const [range, setRange] = useState("30d");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  // A custom range only means anything once both dates are picked, so until then keep the last query.
+  const query = range === "custom" ? (from && to ? `range=custom&from=${from}&to=${to}` : "") : `range=${range}`;
 
   useEffect(() => {
+    if (!query) return;
     Promise.all([
-      fetch("/api/admin/reports?range=30d").then((r) => r.ok ? r.json() : null),
+      fetch(`/api/admin/reports?${query}`).then((r) => r.ok ? r.json() : null),
       fetch("/api/admin/orders?pageSize=5").then((r) => r.ok ? r.json() : null),
       fetch("/api/admin/reports/insights").then((r) => r.ok ? r.json() : null),
     ]).then(([rData, oData, iData]) => {
@@ -74,7 +99,7 @@ export default function AdminDashboardPage() {
       setLoading(false);
       router.push("/admin/login");
     });
-  }, [router]);
+  }, [router, query]);
 
   async function handleUpdateGoals() {
     const res = await fetch("/api/admin/goals", {
@@ -84,7 +109,7 @@ export default function AdminDashboardPage() {
     });
     if (res.ok) {
       setEditingGoals(false);
-      const r = await fetch("/api/admin/reports?range=30d");
+      const r = await fetch(`/api/admin/reports?${query || "range=30d"}`);
       const d = await r.json();
       setData(d);
     }
@@ -147,8 +172,84 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
+      {/* Sales for a chosen period: cash on delivery against prepaid, and the two together. */}
+      <SectionCard
+        title="Sales by payment type"
+        action={
+          <div className="flex flex-wrap items-center gap-1.5">
+            {RANGES.map((r) => (
+              <button
+                key={r.key}
+                type="button"
+                onClick={() => setRange(r.key)}
+                className={`px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm border transition-colors ${
+                  range === r.key ? "bg-ink text-cream border-ink" : "bg-cream-card text-stone border-stone/30 hover:text-ink"
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+            {range === "custom" && (
+              <span className="flex items-center gap-1.5 ml-1">
+                <input
+                  type="date"
+                  value={from}
+                  max={to || undefined}
+                  onChange={(e) => setFrom(e.target.value)}
+                  aria-label="From date"
+                  className="px-2 py-1 text-[11px] border border-stone/30 rounded-sm bg-cream-card text-ink"
+                />
+                <span className="text-[11px] text-stone">to</span>
+                <input
+                  type="date"
+                  value={to}
+                  min={from || undefined}
+                  onChange={(e) => setTo(e.target.value)}
+                  aria-label="To date"
+                  className="px-2 py-1 text-[11px] border border-stone/30 rounded-sm bg-cream-card text-ink"
+                />
+              </span>
+            )}
+          </div>
+        }
+      >
+        {range === "custom" && !(from && to) ? (
+          <p className="text-xs text-stone py-2">Pick a start and an end date to see the report.</p>
+        ) : !data.paymentSplit ? (
+          <p className="text-xs text-stone py-2">Payment breakdown is not available for this period.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-cream-card border border-stone/25 border-l-4 border-l-ink p-5 rounded-sm">
+              <p className="text-[10px] font-bold text-stone uppercase tracking-widest mb-2">
+                Total sales · {range === "custom" ? `${from} to ${to}` : RANGE_LABEL[range]}
+              </p>
+              <p className="text-2xl font-serif font-bold text-ink">{fmt(data.paymentSplit.total.revenue)}</p>
+              <p className="text-xs text-stone mt-2 font-medium">{data.paymentSplit.total.orders} orders</p>
+            </div>
+
+            <div className="bg-cream-card border border-stone/25 border-l-4 border-l-amber-600 p-5 rounded-sm">
+              <p className="text-[10px] font-bold text-stone uppercase tracking-widest mb-2">Cash on delivery</p>
+              <p className="text-2xl font-serif font-bold text-ink">{fmt(data.paymentSplit.cod.revenue)}</p>
+              <p className="text-xs text-stone mt-2 font-medium">
+                {data.paymentSplit.cod.orders} orders · {fmt(data.paymentSplit.cod.collected)} collected
+              </p>
+            </div>
+
+            <div className="bg-cream-card border border-stone/25 border-l-4 border-l-emerald-600 p-5 rounded-sm">
+              <p className="text-[10px] font-bold text-stone uppercase tracking-widest mb-2">Prepaid</p>
+              <p className="text-2xl font-serif font-bold text-ink">{fmt(data.paymentSplit.prepaid.revenue)}</p>
+              <p className="text-xs text-stone mt-2 font-medium">{data.paymentSplit.prepaid.orders} orders</p>
+            </div>
+          </div>
+        )}
+        <p className="text-[11px] text-stone mt-3">
+          Cancelled, failed, refunded and returned orders are left out. A COD order counts as a sale when it is placed;
+          &ldquo;collected&rdquo; is the part whose cash is already in.
+        </p>
+      </SectionCard>
+
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 mt-6">
         {/* Today's Revenue */}
         <div className="bg-cream-card border border-stone/25 border-l-4 border-l-emerald-600 p-5 rounded-sm shadow-xs hover:shadow-sm transition-all">
           <div className="flex items-center justify-between mb-2">

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readCollection, readSettings } from "@/lib/db/store";
-import type { Order, Product, Customer } from "@/lib/db/types";
+import type { Order, OrderStatus, Product, Customer } from "@/lib/db/types";
 import { guarded } from "@/lib/auth/guard";
 
 interface GoalData {
@@ -91,6 +91,29 @@ async function handleGET(request: Request) {
   // ── Orders by payment method ─────────────────────────────
   const ordersByPayment: Record<string, number> = {};
   filteredOrders.forEach((o) => { ordersByPayment[o.paymentMethod] = (ordersByPayment[o.paymentMethod] ?? 0) + 1; });
+
+  /**
+   * Cash on delivery against prepaid, and the two added up.
+   *
+   * Counted on the order total, not on `paidOrders`: a COD order stays `paymentStatus: "pending"`
+   * until the courier hands the cash over, so measuring COD by what is already paid reports almost
+   * every COD sale as zero. Orders that never became a sale — cancelled, failed payment, refunded,
+   * returned — are left out of all three figures, and `cod.collected` is the part already in hand.
+   */
+  const DEAD: OrderStatus[] = ["cancelled", "payment_failed", "failed", "refunded", "returned"];
+  const soldOrders = filteredOrders.filter((o) => !DEAD.includes(o.status));
+  const codOrders = soldOrders.filter((o) => o.paymentMethod === "cod");
+  const prepaidOrders = soldOrders.filter((o) => o.paymentMethod !== "cod");
+  const sum = (list: Order[]) => list.reduce((t, o) => t + (Number(o.total) || 0), 0);
+  const paymentSplit = {
+    cod: {
+      orders: codOrders.length,
+      revenue: sum(codOrders),
+      collected: sum(codOrders.filter((o) => o.paymentStatus === "paid" || o.paymentStatus === "partially_paid")),
+    },
+    prepaid: { orders: prepaidOrders.length, revenue: sum(prepaidOrders) },
+    total: { orders: soldOrders.length, revenue: sum(soldOrders) },
+  };
 
   // ── Product stats ─────────────────────────────────────────
   const productSales: Record<string, { name: string; qty: number; revenue: number }> = {};
@@ -259,6 +282,7 @@ async function handleGET(request: Request) {
     pendingActions,
     ordersByStatus,
     ordersByPayment,
+    paymentSplit,
     topProducts,
     categorySales: Object.values(categorySales),
     revenueChart,

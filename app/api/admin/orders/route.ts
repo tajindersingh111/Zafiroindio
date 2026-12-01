@@ -67,7 +67,11 @@ async function handlePOST(request: Request) {
     const shipping = body.shipping || {};
 
     if (customerName.length < 2) return NextResponse.json({ error: "Invalid customer name. Minimum 2 characters required." }, { status: 400 });
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) return NextResponse.json({ error: "Invalid email address format." }, { status: 400 });
+    // Optional on purpose: a WhatsApp or phone order usually arrives with a number and no e-mail, and
+    // inventing one would only bounce the confirmation. Given, it still has to be a real address.
+    if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+      return NextResponse.json({ error: "Invalid email address format." }, { status: 400 });
+    }
     if (!/^[0-9\s\-+()]{8,15}$/.test(customerPhone)) return NextResponse.json({ error: "Invalid contact phone number format." }, { status: 400 });
     if (!shipping.address1 || !shipping.city || !shipping.state || !shipping.postalCode) {
       return NextResponse.json({ error: "Missing required shipping address fields." }, { status: 400 });
@@ -165,7 +169,11 @@ async function handlePOST(request: Request) {
       // Staff may only mark an order paid if they explicitly say so; online payments are confirmed by the gateway webhook.
       paymentStatus: body.paymentStatus === "paid" ? "paid" : "pending",
       transactionId: typeof body.transactionId === "string" ? body.transactionId : undefined,
-      notes: [],
+      // Where the order came from, so the team can tell a WhatsApp order from a website one later.
+      notes: (() => {
+        const note = String(body.note || "").trim().slice(0, 500);
+        return note ? [{ id: `note-${Date.now()}`, note, isCustomerNote: false, createdAt: now }] : [];
+      })(),
       createdAt: now,
       updatedAt: now,
     };
@@ -185,8 +193,11 @@ async function handlePOST(request: Request) {
     let invoice = null;
     try {
       invoice = await generateInvoiceForOrder(newOrder);
-      await sendTransactionalEmail("ORDER_CREATED", newOrder);
-      if (invoice) await sendTransactionalEmail("INVOICE_GENERATED", newOrder, { invoiceNumber: invoice.invoiceNumber });
+      // Nothing to send to when the order came in over WhatsApp or the phone without an address.
+      if (customerEmail) {
+        await sendTransactionalEmail("ORDER_CREATED", newOrder);
+        if (invoice) await sendTransactionalEmail("INVOICE_GENERATED", newOrder, { invoiceNumber: invoice.invoiceNumber });
+      }
     } catch (e) {
       console.error("Post-order side effects failed:", e);
     }
