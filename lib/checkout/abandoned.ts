@@ -50,9 +50,15 @@ export interface AbandonedCart {
   recoveredAt?: string;
   /** How far the shopper got — a started payment is a much warmer lead than a half-filled form. */
   source: "checkout_form" | "payment_abandoned" | "payment_failed";
+  /** The team's own note on the phone follow-up: rang them (✓) or still to ring (✗). Unset = not marked yet. */
+  callStatus?: CartCallStatus;
+  callStatusAt?: string;
+  callStatusBy?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export type CartCallStatus = "called" | "not_called";
 
 /** Stable per-shopper id: the same person abandoning twice keeps one row. */
 export function abandonedCartId(phone: string, email: string): string | null {
@@ -104,6 +110,10 @@ export async function recordAbandonedCart(input: RecordAbandonedCartInput): Prom
     recoveredAt: reopened ? undefined : existing?.recoveredAt,
     // Never downgrade: someone who reached the payment screen stays the warmer lead.
     source: existing && existing.source !== "checkout_form" && input.source === "checkout_form" ? existing.source : input.source,
+    // A call mark belongs to the cart it was made for: a fresh cart after a purchase or expiry starts unmarked.
+    callStatus: reopened ? undefined : existing?.callStatus,
+    callStatusAt: reopened ? undefined : existing?.callStatusAt,
+    callStatusBy: reopened ? undefined : existing?.callStatusBy,
     createdAt: reopened || !existing ? now : existing.createdAt,
     updatedAt: now,
   };

@@ -38,6 +38,9 @@ const TYPE_OPTIONS = [
   { label: "B2B", value: "b2b" },
 ];
 
+/** Orders that will never ship: cancelled by the team or the shopper, or the payment failed. */
+const CANCELLED = new Set(["cancelled", "failed", "payment_failed"]);
+
 function fmt(n: number) { return "₹" + n.toLocaleString("en-IN"); }
 function fmtDate(s: string) {
   const d = new Date(s);
@@ -192,6 +195,7 @@ export default function OrdersPage() {
             columns={columns}
             rows={orders}
             onRowClick={(o) => router.push(`/admin/orders/${o.id}`)}
+            rowClassName={(o) => (CANCELLED.has(o.status) ? "bg-red-50 hover:bg-red-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/60" : "")}
             selectedIds={selectedIds}
             onSelectAll={(checked) => setSelectedIds(checked ? orders.map((o) => o.id) : [])}
             onSelectRow={(id, checked) => setSelectedIds((prev) => checked ? [...prev, id] : prev.filter((x) => x !== id))}

@@ -120,11 +120,13 @@ export interface Column<T> {
 
 export function DataTable<T extends { id: string }>({
   columns, rows, onRowClick, emptyMessage = "No records found.",
-  selectedIds, onSelectAll, onSelectRow,
+  selectedIds, onSelectAll, onSelectRow, rowClassName,
 }: {
   columns: Column<T>[];
   rows: T[];
   onRowClick?: (row: T) => void;
+  /** Extra classes for one row, e.g. to tint cancelled orders. Selection still wins. */
+  rowClassName?: (row: T) => string;
   emptyMessage?: string;
   selectedIds?: string[];
   onSelectAll?: (checked: boolean) => void;
@@ -163,7 +165,11 @@ export function DataTable<T extends { id: string }>({
               <tr
                 key={row.id}
                 onClick={() => onRowClick?.(row)}
-                className={`border-b border-stone/10 last:border-0 transition-colors ${onRowClick ? "cursor-pointer hover:bg-paper" : ""} ${selectedIds?.includes(row.id) ? "bg-indigo/5" : ""}`}
+                className={`border-b border-stone/10 last:border-0 transition-colors ${
+                  selectedIds?.includes(row.id)
+                    ? "bg-indigo/5"
+                    : rowClassName?.(row) || (onRowClick ? "hover:bg-paper" : "")
+                } ${onRowClick ? "cursor-pointer" : ""}`}
               >
                 {hasCheckboxes && (
                   <td className="w-10 px-4 py-3" onClick={(e) => e.stopPropagation()}>

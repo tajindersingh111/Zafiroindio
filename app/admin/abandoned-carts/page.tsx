@@ -16,9 +16,15 @@ interface AbandonedCart {
   lastReminderAt?: string;
   recoveredOrderNumber?: string;
   source: "checkout_form" | "payment_abandoned" | "payment_failed";
+  callStatus?: CallStatus;
+  callStatusAt?: string;
+  callStatusBy?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+type CallStatus = "called" | "not_called";
+type CallFilter = "all" | "called" | "not_called" | "unmarked";
 
 interface Analytics {
   totalCarts: number;
@@ -83,6 +89,45 @@ export default function AbandonedCartsPage() {
     }
   }
 
+  const [marking, setMarking] = useState("");
+  const [callFilter, setCallFilter] = useState<CallFilter>("all");
+
+  /** ✓ = rang them, ✗ = not rung yet. Clicking the mark that is already on clears it. */
+  async function markCall(cart: AbandonedCart, next: CallStatus) {
+    const value = cart.callStatus === next ? null : next;
+    setMarking(cart.id);
+    // Show the mark at once; put it back if the save fails.
+    setCarts((list) => list.map((c) => (c.id === cart.id ? { ...c, callStatus: value ?? undefined } : c)));
+    try {
+      const res = await fetch("/api/admin/abandoned-carts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: cart.id, action: "call", callStatus: value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.cart) throw new Error(data.error || "Could not save.");
+      setCarts((list) => list.map((c) => (c.id === cart.id ? data.cart : c)));
+    } catch (e) {
+      setCarts((list) => list.map((c) => (c.id === cart.id ? cart : c)));
+      addToast(e instanceof Error ? e.message : "Could not save.", "error");
+    } finally {
+      setMarking("");
+    }
+  }
+
+  const counts = {
+    called: carts.filter((c) => c.callStatus === "called").length,
+    not_called: carts.filter((c) => c.callStatus === "not_called").length,
+    unmarked: carts.filter((c) => !c.callStatus).length,
+  };
+  const shown = callFilter === "all" ? carts : carts.filter((c) => (callFilter === "unmarked" ? !c.callStatus : c.callStatus === callFilter));
+
+  function fmtWhen(s?: string) {
+    if (!s) return "";
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? "" : d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
+  }
+
   function getTimeSince(dateStr: string) {
     const diffMs = new Date().getTime() - new Date(dateStr).getTime();
     const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
@@ -123,17 +168,78 @@ export default function AbandonedCartsPage() {
 
           {/* Cart List */}
           <SectionCard title="Abandoned Cart List">
+            {/* Call follow-up filter */}
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              {([
+                ["all", `All (${carts.length})`],
+                ["unmarked", `Not marked (${counts.unmarked})`],
+                ["called", `✓ Called (${counts.called})`],
+                ["not_called", `✗ Not called (${counts.not_called})`],
+              ] as [CallFilter, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setCallFilter(key)}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                    callFilter === key ? "bg-indigo text-white border-indigo" : "border-stone/30 text-ink-soft hover:bg-paper"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-stone/20 bg-paper/50">
-                  {["Customer", "Cart Items", "Value", "Reached", "Time Abandoned", "Status", "Actions"].map((h) => (
+                  {["Called?", "Customer", "Cart Items", "Value", "Reached", "Time Abandoned", "Status", "Actions"].map((h) => (
                     <th key={h} className="px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wider text-stone">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {carts.map((c) => (
-                  <tr key={c.id} className="border-b border-stone/10 last:border-0 hover:bg-paper/40">
+                {shown.map((c) => (
+                  <tr
+                    key={c.id}
+                    className={`border-b border-stone/10 last:border-0 ${
+                      c.callStatus === "called" ? "bg-green-50 dark:bg-green-950/30" : c.callStatus === "not_called" ? "bg-red-50 dark:bg-rose-950/30" : "hover:bg-paper/40"
+                    }`}
+                  >
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          title={c.callStatus === "called" ? "Called — click to clear" : "Mark as called"}
+                          aria-label="Mark as called"
+                          aria-pressed={c.callStatus === "called"}
+                          disabled={marking === c.id}
+                          onClick={() => markCall(c, "called")}
+                          className={`w-8 h-8 rounded-full border text-base font-bold leading-none transition-colors disabled:opacity-50 ${
+                            c.callStatus === "called" ? "bg-green-600 border-green-600 text-white" : "border-green-600/40 text-green-700 hover:bg-green-50"
+                          }`}
+                        >
+                          ✓
+                        </button>
+                        <button
+                          type="button"
+                          title={c.callStatus === "not_called" ? "Not called — click to clear" : "Mark as not called"}
+                          aria-label="Mark as not called"
+                          aria-pressed={c.callStatus === "not_called"}
+                          disabled={marking === c.id}
+                          onClick={() => markCall(c, "not_called")}
+                          className={`w-8 h-8 rounded-full border text-base font-bold leading-none transition-colors disabled:opacity-50 ${
+                            c.callStatus === "not_called" ? "bg-red-600 border-red-600 text-white" : "border-red-600/40 text-red-700 hover:bg-red-50"
+                          }`}
+                        >
+                          ✗
+                        </button>
+                      </div>
+                      {c.callStatus && c.callStatusAt && (
+                        <p className="mt-1 text-[10px] text-stone">
+                          {fmtWhen(c.callStatusAt)}
+                          {c.callStatusBy ? ` · ${c.callStatusBy}` : ""}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-ink">{c.customerName}</p>
                       {/* Phone first: it is the one contact the checkout form always has. */}
@@ -184,9 +290,14 @@ export default function AbandonedCartsPage() {
                     </td>
                   </tr>
                 ))}
+                {carts.length > 0 && !shown.length && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-stone">No carts in this filter.</td>
+                  </tr>
+                )}
                 {!carts.length && (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-sm text-stone">
+                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-stone">
                       No abandoned carts yet. A cart is recorded once a shopper enters their mobile number on
                       the checkout page, or starts a payment and does not finish it.
                     </td>

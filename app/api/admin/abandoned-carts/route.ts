@@ -9,7 +9,9 @@ import {
   syncAbandonedFromPaymentSessions,
   type AbandonedCart,
   type AbandonedCartStatus,
+  type CartCallStatus,
 } from "@/lib/checkout/abandoned";
+import { getAuthSession } from "@/lib/auth/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +49,7 @@ async function handleGET() {
  * is a plain status correction from the admin (e.g. writing a cart off as expired).
  */
 async function handlePATCH(request: Request) {
-  let body: { id?: unknown; action?: unknown; status?: unknown };
+  let body: { id?: unknown; action?: unknown; status?: unknown; callStatus?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -91,6 +93,24 @@ async function handlePATCH(request: Request) {
     };
     await upsertDoc<AbandonedCart>(ABANDONED_CARTS, updated);
     return NextResponse.json({ cart: updated, sentTo: cart.customerEmail });
+  }
+
+  // The phone follow-up mark: "called", "not_called", or null to clear it.
+  if (body.action === "call") {
+    const next = body.callStatus;
+    if (next !== null && next !== "called" && next !== "not_called") {
+      return NextResponse.json({ error: "Unknown call status" }, { status: 400 });
+    }
+    const session = await getAuthSession(request);
+    const updated: AbandonedCart = {
+      ...cart,
+      callStatus: (next ?? undefined) as CartCallStatus | undefined,
+      callStatusAt: next ? now : undefined,
+      callStatusBy: next ? session?.name || session?.email || undefined : undefined,
+      updatedAt: now,
+    };
+    await upsertDoc<AbandonedCart>(ABANDONED_CARTS, updated);
+    return NextResponse.json({ cart: updated });
   }
 
   if (typeof body.status === "string") {
