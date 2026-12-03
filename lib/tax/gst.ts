@@ -29,6 +29,17 @@ export function gstRateFor(taxClass: unknown, fallback: number = DEFAULT_GST_RAT
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/**
+ * One amount split into the value before tax and the GST inside it: ₹1,499 at 5% is ₹1,427.62
+ * taxable + ₹71.38 GST. Prices here already include GST, so this never adds anything.
+ */
+export function splitInclusive(amount: number, rate: number): { taxable: number; tax: number } {
+  const gross = Number(amount) || 0;
+  const r = Math.max(0, Number(rate) || 0);
+  const tax = round2((gross * r) / (100 + r));
+  return { taxable: round2(gross - tax), tax };
+}
+
 /** "Jammu & Kashmir" and "Jammu and Kashmir" are the same state; so are stray spaces and case. */
 const norm = (s: unknown) =>
   String(s ?? "")

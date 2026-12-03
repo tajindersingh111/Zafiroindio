@@ -2,7 +2,8 @@
 
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
-import { Printer, Download, ArrowLeft, AlertCircle, Building2 } from "lucide-react";
+import { Printer, Download, ArrowLeft, AlertCircle } from "lucide-react";
+import { splitInclusive, DEFAULT_GST_RATE } from "@/lib/tax/gst";
 import type { Invoice } from "@/lib/db/types";
 
 export default function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -96,10 +97,9 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
         {/* Invoice Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-6 border-b border-slate-200 pb-8">
           <div>
-            <div className="flex items-center gap-2 text-amber-700 font-serif font-bold text-2xl tracking-tight">
-              <Building2 className="w-7 h-7 text-amber-600" /> {b.storeName}
-            </div>
-            <p className="text-xs text-slate-500 mt-1">{b.storeAddress.company || b.storeName}{b.legalName ? ` (Prop. ${b.legalName})` : ""}</p>
+            {/* eslint-disable-next-line @next/next/no-img-element -- printed page; a plain img prints reliably */}
+            <img src="/zafiro-logo-dark.png" alt={b.storeName} className="h-14 w-auto" />
+            <p className="text-xs text-slate-500 mt-2">{b.storeAddress.company || b.storeName}</p>
             <p className="text-xs text-slate-600 mt-0.5">{[b.storeAddress.address1, b.storeAddress.address2].filter(Boolean).join(", ")}</p>
             <p className="text-xs text-slate-600">{b.storeAddress.city}, {b.storeAddress.state} {b.storeAddress.postalCode}, {b.storeAddress.country}</p>
             <p className="text-xs text-slate-600 mt-1">{b.storePhone ? `Phone: ${b.storePhone} | ` : ""}Email: {b.storeEmail}</p>
@@ -165,6 +165,8 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                 <th className="py-3 px-4 text-center">Qty</th>
                 <th className="py-3 px-4 text-right">Rate (₹)</th>
                 <th className="py-3 px-4 text-right">Discount (₹)</th>
+                {invoice.gst && <th className="py-3 px-4 text-right">Taxable (₹)</th>}
+                {invoice.gst && <th className="py-3 px-4 text-right">GST (₹)</th>}
                 <th className="py-3 px-4 text-right">Amount (₹)</th>
               </tr>
             </thead>
@@ -186,6 +188,20 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                   <td className="py-3.5 px-4 text-right text-rose-600">
                     {item.discount > 0 ? `-₹${item.discount.toLocaleString("en-IN")}` : "₹0"}
                   </td>
+                  {invoice.gst && (() => {
+                    // The GST inside this line's price (prices include GST), e.g. ₹1,499 at 5% = ₹1,427.62 + ₹71.38.
+                    const rate = typeof item.taxRate === "number" ? item.taxRate : DEFAULT_GST_RATE;
+                    const s = splitInclusive(item.total, rate);
+                    return (
+                      <>
+                        <td className="py-3.5 px-4 text-right text-slate-700">₹{s.taxable.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                        <td className="py-3.5 px-4 text-right text-slate-700">
+                          ₹{s.tax.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          <div className="text-[10px] text-slate-400 font-sans">{rate}%</div>
+                        </td>
+                      </>
+                    );
+                  })()}
                   <td className="py-3.5 px-4 text-right font-bold text-slate-900">
                     ₹{item.total.toLocaleString("en-IN")}
                   </td>

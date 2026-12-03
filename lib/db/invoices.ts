@@ -25,7 +25,7 @@ const DEFAULT_BUSINESS_SNAPSHOT: BusinessSnapshot = {
     postalCode: "302002",
     country: "India"
   },
-  legalName: "Karmjeet Singh",
+  // No proprietor line on the bill: invoices go out under the shop's own name.
   gstin: "08AZBPS1281M3ZX",
   // /images/logo.png was never in the repo, so every invoice drew a broken image.
   logoUrl: "/zafiro-logo-dark.png"

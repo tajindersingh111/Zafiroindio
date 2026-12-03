@@ -8,12 +8,14 @@ import { getCustomerSession } from "@/lib/auth/customer";
 import { orderMatchesContact } from "@/lib/orders/contact";
 import { rateLimit } from "@/lib/security/rate-limit";
 import type { Order } from "@/lib/db/types";
+import { splitInclusive, DEFAULT_GST_RATE } from "@/lib/tax/gst";
 
 export const dynamic = "force-dynamic";
 
 const esc = (v: unknown): string =>
   String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] as string));
 const inr = (n: unknown) => Number(n || 0).toLocaleString("en-IN");
+const inr2 = (n: unknown) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export async function GET(
   request: NextRequest,
@@ -132,7 +134,7 @@ export async function GET(
   <div class="invoice-card">
     <div class="header">
       <div>
-        <div class="brand">ZAFIRO</div>
+        <img src="/zafiro-logo-dark.png" alt="${esc(b.storeName)}" style="height:56px; width:auto; display:block;">
         <div style="font-size: 12px; color: #64748b; margin-top: 4px;">${esc(b.storeName)} — Handcrafted Bedding</div>
         <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">GSTIN: ${esc(b.gstin || "N/A")}</div>
       </div>
@@ -157,7 +159,6 @@ export async function GET(
       <div>
         <div class="section-title">Seller Details</div>
         <strong>${esc(b.storeAddress.company || b.storeName)}</strong><br>
-        ${b.legalName ? `Prop. ${esc(b.legalName)}<br>` : ""}
         ${esc(b.storeAddress.address1)}${b.storeAddress.address2 ? `, ${esc(b.storeAddress.address2)}` : ""}<br>
         ${esc(b.storeAddress.city)}, ${esc(b.storeAddress.state)} — ${esc(b.storeAddress.postalCode)}<br>
         ${b.gstin ? `GSTIN: <strong>${esc(b.gstin)}</strong><br>` : ""}
@@ -174,6 +175,7 @@ export async function GET(
           <th>SKU</th>
           <th style="text-align: right;">Qty</th>
           <th style="text-align: right;">Unit Price</th>
+          ${g ? `<th style="text-align: right;">Taxable Value</th><th style="text-align: right;">GST</th>` : ""}
           <th style="text-align: right;">Total</th>
         </tr>
       </thead>
@@ -189,6 +191,12 @@ export async function GET(
             <td><code>${esc(item.sku)}</code></td>
             <td style="text-align: right;">${esc(item.quantity)}</td>
             <td style="text-align: right;">₹${inr(item.price)}</td>
+            ${g ? (() => {
+              // The GST inside this line's price: ₹1,499 at 5% is ₹1,427.62 taxable + ₹71.38 GST.
+              const rate = typeof item.taxRate === "number" ? item.taxRate : DEFAULT_GST_RATE;
+              const s = splitInclusive(item.total, rate);
+              return `<td style="text-align: right;">₹${inr2(s.taxable)}</td><td style="text-align: right;">₹${inr2(s.tax)}<div style="font-size:11px; color:#94a3b8;">${rate}%</div></td>`;
+            })() : ""}
             <td style="text-align: right;"><strong>₹${inr(item.total)}</strong></td>
           </tr>
         `).join("")}
@@ -228,7 +236,7 @@ export async function GET(
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
       "X-Robots-Tag": "noindex",
     }
   });

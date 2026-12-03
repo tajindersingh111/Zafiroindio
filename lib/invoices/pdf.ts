@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import type { Invoice } from "@/lib/db/types";
+import { splitInclusive, DEFAULT_GST_RATE } from "@/lib/tax/gst";
 
 /**
  * The tax invoice as a PDF, built in memory so it can be attached to an e-mail.
@@ -91,7 +92,6 @@ export function invoicePdf(invoice: Invoice): Promise<Buffer> {
     doc.font("Helvetica-Bold").fontSize(7.5).fillColor(FAINT).text("FROM", left, top, { characterSpacing: 1.2 });
     doc.font("Helvetica-Bold").fontSize(10.5).fillColor(INK).text(latin(b.storeAddress?.company || b.storeName), left, top + 13, { width: colW });
     doc.font("Helvetica").fontSize(8.5).fillColor(MUTED);
-    if (b.legalName) doc.text(`Prop. ${latin(b.legalName)}`, left, doc.y, { width: colW });
     for (const line of addr(b.storeAddress ?? {})) doc.text(line, left, doc.y, { width: colW });
     if (b.gstin) doc.font("Helvetica-Bold").fillColor(INK).text(`GSTIN  ${latin(b.gstin)}`, left, doc.y + 2, { width: colW });
     if (b.storeEmail) doc.font("Helvetica").fillColor(MUTED).text(latin(b.storeEmail), left, doc.y, { width: colW });
@@ -125,14 +125,24 @@ export function invoicePdf(invoice: Invoice): Promise<Buffer> {
     y += 42;
 
     // ── Items ─────────────────────────────────────────────────────
-    const col = { item: left + 10, qty: left + 302, rate: left + 352, total: right - 94 };
+    // With GST: ITEM | QTY | RATE | TAXABLE | GST | AMOUNT — the GST inside each price, shown per line
+    // (₹1,499 at 5% = ₹1,427.62 taxable + ₹71.38 GST). Without it, the original four columns.
+    const showTax = !!invoice.gst;
+    const col = showTax
+      ? { item: left + 10, qty: left + 186, rate: left + 222, taxable: left + 296, gst: left + 368, total: right - 80 }
+      : { item: left + 10, qty: left + 302, rate: left + 352, taxable: 0, gst: 0, total: right - 94 };
+    const W = showTax ? { qty: 30, rate: 70, taxable: 68, gst: 58, total: 80 } : { qty: 36, rate: 74, taxable: 0, gst: 0, total: 88 };
 
     const header = (atY: number) => {
       doc.font("Helvetica-Bold").fontSize(7.5).fillColor(FAINT);
       doc.text("ITEM", col.item, atY, { characterSpacing: 1 });
-      doc.text("QTY", col.qty, atY, { width: 36, align: "right" });
-      doc.text("RATE", col.rate, atY, { width: 74, align: "right" });
-      doc.text("AMOUNT", col.total, atY, { width: 88, align: "right" });
+      doc.text("QTY", col.qty, atY, { width: W.qty, align: "right" });
+      doc.text("RATE", col.rate, atY, { width: W.rate, align: "right" });
+      if (showTax) {
+        doc.text("TAXABLE", col.taxable, atY, { width: W.taxable, align: "right" });
+        doc.text("GST", col.gst, atY, { width: W.gst, align: "right" });
+      }
+      doc.text("AMOUNT", col.total, atY, { width: W.total, align: "right" });
       doc.moveTo(left, atY + 14).lineTo(right, atY + 14).strokeColor(INK).lineWidth(0.8).stroke();
       return atY + 24;
     };
@@ -163,12 +173,22 @@ export function invoicePdf(invoice: Invoice): Promise<Buffer> {
       // cursor back up, or the divider below gets drawn through the detail text.
       const leftBottom = doc.y;
 
-      doc.font("Helvetica").fontSize(9.5).fillColor(MUTED);
-      doc.text(String(item.quantity), col.qty, y, { width: 36, align: "right" });
-      doc.text(inr(item.price), col.rate, y, { width: 74, align: "right" });
-      doc.font("Helvetica-Bold").fillColor(INK).text(inr(item.total), col.total, y, { width: 88, align: "right" });
+      const numSize = showTax ? 8.5 : 9.5;
+      doc.font("Helvetica").fontSize(numSize).fillColor(MUTED);
+      doc.text(String(item.quantity), col.qty, y, { width: W.qty, align: "right" });
+      doc.text(inr(item.price), col.rate, y, { width: W.rate, align: "right" });
+      let taxBottom = y;
+      if (showTax) {
+        const rate = typeof item.taxRate === "number" ? item.taxRate : DEFAULT_GST_RATE;
+        const s = splitInclusive(item.total, rate);
+        doc.text(inr(s.taxable), col.taxable, y, { width: W.taxable, align: "right" });
+        doc.text(inr(s.tax), col.gst, y, { width: W.gst, align: "right" });
+        doc.font("Helvetica").fontSize(7).fillColor(FAINT).text(`${rate}%`, col.gst, doc.y + 1, { width: W.gst, align: "right" });
+        taxBottom = doc.y;
+      }
+      doc.font("Helvetica-Bold").fontSize(numSize).fillColor(INK).text(inr(item.total), col.total, y, { width: W.total, align: "right" });
 
-      y = Math.max(leftBottom, y + nameHeight) + 12;
+      y = Math.max(leftBottom, taxBottom, y + nameHeight) + 12;
       doc.moveTo(left, y - 6).lineTo(right, y - 6).strokeColor(LINE).lineWidth(0.5).stroke();
     }
 
@@ -186,7 +206,7 @@ export function invoicePdf(invoice: Invoice): Promise<Buffer> {
 
     for (const [k, v] of rows) {
       doc.font("Helvetica").fontSize(9).fillColor(MUTED).text(k, boxX, y, { width: 150, align: "right" });
-      doc.fillColor(INK).text(inr(v), col.total, y, { width: 88, align: "right" });
+      doc.fillColor(INK).text(inr(v), right - 88, y, { width: 88, align: "right" });
       y = doc.y + 5;
     }
 
