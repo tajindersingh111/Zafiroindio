@@ -6,6 +6,7 @@ import { Product } from "@/lib/data";
 import { useStore } from "./StoreProvider";
 import { img, imgSrcSet, fallbackToOriginal } from "@/lib/img";
 import { trackAddToCart } from "@/lib/analytics/pixel";
+import { priceFor } from "@/lib/variation-price";
 
 export default function ProductCard({ p }: { p: Product }) {
   const { add, wishlist, toggleWish } = useStore();
@@ -25,15 +26,17 @@ export default function ProductCard({ p }: { p: Product }) {
       : "bg-[#12192c] text-[#c5a028]";
 
   const stars = Math.round(p.rating || 0);
+  // The chosen size's own price: the same figure checkout will charge.
+  const shown = priceFor(p, selectedSize, p.colors[0] || "");
 
   function handleQuickAdd(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
     if (isOutOfStock) return;
 
-    add(p, selectedSize, p.colors[0] || "");
+    add({ ...p, ...shown }, selectedSize, p.colors[0] || "");
     setAddedSuccess(true);
-    trackAddToCart({ id: p.slug, name: p.name, price: p.price, quantity: 1 });
+    trackAddToCart({ id: p.slug, name: p.name, price: shown.price, quantity: 1 });
     setTimeout(() => setAddedSuccess(false), 1800);
   }
 
@@ -180,15 +183,15 @@ export default function ProductCard({ p }: { p: Product }) {
         <div>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 mb-1.5">
             <span className="text-[15px] sm:text-base font-bold text-[#12192c]">
-              ₹{Math.round(p.price).toLocaleString("en-IN")}
+              ₹{Math.round(shown.price).toLocaleString("en-IN")}
             </span>
-            {p.oldPrice > p.price && (
+            {shown.oldPrice > shown.price && (
               <>
                 <span className="text-xs text-slate-400 line-through">
-                  ₹{Math.round(p.oldPrice).toLocaleString("en-IN")}
+                  ₹{Math.round(shown.oldPrice).toLocaleString("en-IN")}
                 </span>
                 <span className="text-[10px] font-mono text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded-xs">
-                  {p.discount}% OFF
+                  {shown.discount}% OFF
                 </span>
               </>
             )}

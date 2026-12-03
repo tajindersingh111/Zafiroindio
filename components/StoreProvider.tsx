@@ -1,6 +1,7 @@
 "use client";
 import {createContext,useContext,useEffect,useMemo,useState} from "react";
 import {Product} from "@/lib/data";
+import { priceFor } from "@/lib/variation-price";
 
 type CartItem={product:Product;qty:number;size:string;color:string};
 
@@ -31,7 +32,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      setCart(JSON.parse(localStorage.getItem("zafiro-cart") || "[]"));
+      // Re-price saved lines from their own size: carts saved before the size-price fix still hold
+      // the stale product-level figure (a 3 × 5 ft rug at ₹999 that checkout charges ₹1,499).
+      const saved: CartItem[] = JSON.parse(localStorage.getItem("zafiro-cart") || "[]");
+      setCart(
+        Array.isArray(saved)
+          ? saved.map((x) => (x?.product?.variations?.length ? { ...x, product: { ...x.product, ...priceFor(x.product, x.size, x.color) } } : x))
+          : []
+      );
       setWishlist(JSON.parse(localStorage.getItem("zafiro-wishlist") || "[]"));
     } catch {}
     setIsLoaded(true);

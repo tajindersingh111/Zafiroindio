@@ -10,6 +10,7 @@ import { useStore } from "./StoreProvider";
 import CheckoutButton from "./CheckoutButton";
 import { img as optimizedImg, imgSrcSet, fallbackToOriginal } from "@/lib/img";
 import { trackAddToCart, trackViewContent } from "@/lib/analytics/pixel";
+import { listPrice, sellingPrice } from "@/lib/price-rules";
 
 const SPEC_ICONS: Record<string, LucideIcon> = {
   fabric: Layers,
@@ -118,8 +119,9 @@ export default function ProductClient({ p, story, makers }: { p: Product; story?
     );
   }, [p.variations, size, color, selectedCustomAttrs]);
 
-  const currentPrice = matchingVariation ? (matchingVariation.salePrice || matchingVariation.price || p.price) : p.price;
-  const currentOldPrice = matchingVariation ? (matchingVariation.salePrice ? matchingVariation.price : (p.oldPrice || p.price)) : p.oldPrice;
+  // Same rule as checkout (lib/price-rules): the lower of price / sale price is what is charged.
+  const currentPrice = matchingVariation ? sellingPrice(matchingVariation) || p.price : p.price;
+  const currentOldPrice = matchingVariation ? Math.max(listPrice(matchingVariation), currentPrice) : p.oldPrice;
   const currentDiscount = currentOldPrice > currentPrice ? Math.round(((currentOldPrice - currentPrice) / currentOldPrice) * 100) : 0;
   const isOutOfStock = matchingVariation ? (matchingVariation.stockStatus === "out_of_stock" || matchingVariation.stock <= 0) : (p.badge === "SOLD OUT");
   const lowStockCount = matchingVariation ? (matchingVariation.stock > 0 && matchingVariation.stock <= 5 ? matchingVariation.stock : undefined) : p.lowStock;
@@ -1231,8 +1233,8 @@ export default function ProductClient({ p, story, makers }: { p: Product; story?
       {p.badge !== "SOLD OUT" && (
         <div className={`pdp-sticky${showStickyBar ? " on" : ""}`} aria-hidden={!showStickyBar}>
           <div className="pdp-sticky-price">
-            <strong>₹{p.price.toLocaleString("en-IN")}</strong>
-            {p.oldPrice > p.price && <span>{p.discount}% off</span>}
+            <strong>₹{currentPrice.toLocaleString("en-IN")}</strong>
+            {currentOldPrice > currentPrice && <span>{currentDiscount}% off</span>}
           </div>
           <button type="button" className="pdp-sticky-add" tabIndex={showStickyBar ? 0 : -1} onClick={addToCart}>
             ADD TO CART

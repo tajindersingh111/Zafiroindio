@@ -92,8 +92,13 @@ function toStorefront(p: any, stats: Map<string, { avg: number; n: number }>, ca
     Array.isArray(p.images) && p.images.length > 0
       ? p.images.map((img: any) => (typeof img === "string" ? img : img?.url)).filter(Boolean)
       : [PLACEHOLDER];
-  const price = sellingPrice(p);
-  const oldPrice = Math.max(listPrice(p), price);
+  // A variable product is sold by size, and its own top-level price is a stale import value (rugs
+  // carried ₹999 while their cheapest size sells at ₹1,499). Lead with the cheapest size instead, so
+  // the shop never shows a price that checkout will not honour.
+  const priced = (Array.isArray(p.variations) ? p.variations : []).filter((v: any) => sellingPrice(v) > 0);
+  const lead = priced.length ? priced.reduce((a: any, b: any) => (sellingPrice(b) < sellingPrice(a) ? b : a)) : p;
+  const price = sellingPrice(lead) || sellingPrice(p);
+  const oldPrice = Math.max(listPrice(lead), price);
   const discount = oldPrice > price ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
   const a = stats.get(p.id) ?? stats.get(p.slug);
   const tags: string[] = Array.isArray(p.tags) ? p.tags : [];
