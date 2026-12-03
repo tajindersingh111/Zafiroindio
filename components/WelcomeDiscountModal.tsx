@@ -6,7 +6,9 @@ import { X, CheckCircle2 } from "lucide-react";
 
 export default function WelcomeDiscountModal() {
   const pathname = usePathname();
-  const isStorefront = !pathname?.startsWith("/admin");
+  // Never in the admin, and never on the pages where the shopper is already buying: a full-screen
+  // form over the cart or the checkout is the surest way to lose the sale.
+  const isStorefront = !!pathname && !/^\/(admin|checkout|cart|order-success|track|account)(\/|$)/.test(pathname);
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -25,10 +27,11 @@ export default function WelcomeDiscountModal() {
       const captured = localStorage.getItem("zafiro_lead_captured");
 
       if (!dismissed && !captured) {
-        // Trigger modal after 2.5 seconds delay for natural user experience
+        // Let the shopper see the product first. At 2.5 s the form covered the page before an ad
+        // visitor had even looked at what they clicked on.
         const timer = setTimeout(() => {
           setOpen(true);
-        }, 2500);
+        }, 15000);
         return () => clearTimeout(timer);
       }
     } catch {}

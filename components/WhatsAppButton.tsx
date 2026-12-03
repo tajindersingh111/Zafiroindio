@@ -17,7 +17,14 @@ export default function WhatsAppButton() {
   const pathname = usePathname() || "/";
   const [bubble, setBubble] = useState(false);
 
+  // No greeting bubble on product pages or the cart: on a phone it sat over the Add to Cart button.
+  // The round WhatsApp button stays everywhere.
+  const quietPage = pathname.startsWith("/products/") || pathname.startsWith("/cart");
   useEffect(() => {
+    if (quietPage) {
+      setBubble(false);
+      return;
+    }
     let closed = false;
     try {
       closed = sessionStorage.getItem(BUBBLE_KEY) === "1";
@@ -25,7 +32,7 @@ export default function WhatsAppButton() {
     if (closed) return;
     const t = setTimeout(() => setBubble(true), 4000);
     return () => clearTimeout(t);
-  }, []);
+  }, [quietPage]);
 
   if (!contact?.whatsapp || pathname.startsWith("/admin") || pathname.startsWith("/checkout")) return null;
 

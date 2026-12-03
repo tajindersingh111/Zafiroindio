@@ -125,6 +125,39 @@ export default function CheckoutClient() {
 
   useEffect(() => preloadRazorpaySdk(), []);
 
+  // Open at the top. Coming from a product page the browser kept that page's scroll, so the shopper
+  // landed halfway down the form without seeing where it starts.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  // A full PIN fills in the city and state (India Post, via our PIN endpoint), so nobody has to type
+  // the city or hunt through 37 states. Only empty fields are filled; what the shopper typed stays.
+  const pinLooked = useRef("");
+  useEffect(() => {
+    const pin = address.postalCode;
+    if (!/^[1-9]\d{5}$/.test(pin) || pinLooked.current === pin) return;
+    pinLooked.current = pin;
+    let cancelled = false;
+    fetch(`/api/pincode/${pin}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { city?: string; state?: string } | null) => {
+        if (cancelled || !d) return;
+        const norm = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z]/g, "");
+        const state = d.state ? INDIAN_STATES.find((s) => norm(s) === norm(d.state!)) : undefined;
+        setAddress((a) => ({
+          ...a,
+          city: a.city.trim() || d.city || "",
+          state: a.state || state || "",
+        }));
+        setFieldErrors((e) => ({ ...e, city: "", state: "" }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [address.postalCode]);
+
   // An empty cart has nothing to check out — but only once the cart has actually been read back
   // from localStorage, otherwise this fires on the first render and bounces everyone to /cart.
   useEffect(() => {
@@ -377,6 +410,26 @@ export default function CheckoutClient() {
                 Delivery address
               </h2>
 
+              {/* Mobile first: it is what the courier needs most, and the moment it is on the form the
+                  cart can be followed up even if the shopper stops before paying. */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                <Field label="Mobile number" error={fieldErrors.phone}>
+                  <input
+                    style={inputStyle}
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10-digit mobile"
+                    value={address.phone}
+                    onChange={(e) => set("phone", e.target.value.replace(/\D/g, "").slice(0, 10))}
+                    autoComplete="tel-national"
+                  />
+                </Field>
+                <Field label="E-mail (for the invoice)" error={fieldErrors.email}>
+                  <input style={inputStyle} type="email" value={address.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" />
+                </Field>
+              </div>
+
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                 <Field label="First name" error={fieldErrors.firstName}>
                   <input style={inputStyle} value={address.firstName} onChange={(e) => set("firstName", e.target.value)} autoComplete="given-name" />
@@ -424,23 +477,6 @@ export default function CheckoutClient() {
                       </option>
                     ))}
                   </select>
-                </Field>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 14 }}>
-                <Field label="Mobile number" error={fieldErrors.phone}>
-                  <input
-                    style={inputStyle}
-                    inputMode="numeric"
-                    maxLength={10}
-                    placeholder="98765 43210"
-                    value={address.phone}
-                    onChange={(e) => set("phone", e.target.value.replace(/\D/g, "").slice(0, 10))}
-                    autoComplete="tel-national"
-                  />
-                </Field>
-                <Field label="E-mail (for the invoice)" error={fieldErrors.email}>
-                  <input style={inputStyle} type="email" value={address.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" />
                 </Field>
               </div>
             </div>
