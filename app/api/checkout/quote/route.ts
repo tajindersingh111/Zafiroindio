@@ -13,6 +13,9 @@ const bodySchema = z.object({
   items: cartItemsSchema,
   couponCode: z.string().trim().max(60).optional(),
   paymentMethod: paymentMethodSchema.optional().default("razorpay"),
+  // Where it is going, once the shopper has typed it, for the COD state / PIN rules.
+  state: z.string().trim().max(60).optional(),
+  postalCode: z.string().trim().regex(/^\d{6}$/).optional(),
 });
 
 /**
@@ -36,6 +39,7 @@ export async function POST(request: Request) {
       couponCode: parsed.data.couponCode,
       paymentMethod: parsed.data.paymentMethod,
       customerId: signedIn?.customer.id,
+      destination: { state: parsed.data.state, postalCode: parsed.data.postalCode },
     });
     return NextResponse.json({
       quote: publicQuote(quote),

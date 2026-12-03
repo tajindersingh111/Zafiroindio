@@ -93,6 +93,7 @@ async function handlePOST(request: Request) {
       productsMap,
       paymentMethod,
       storeSettings,
+      destination: { state: shipping.state, postalCode: shipping.postalCode },
     });
     if (!shippingResult.isAllowed) return NextResponse.json({ error: shippingResult.error }, { status: 400 });
 

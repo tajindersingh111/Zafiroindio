@@ -2,6 +2,7 @@ import { readSettings } from "@/lib/db/store";
 import { computeGst, gstRateFor, DEFAULT_GST_RATE } from "@/lib/tax/gst";
 import { priceCart, CartError, type PricedLine } from "@/lib/pricing";
 import { calculateShippingAndCodFee } from "@/lib/shipping/calculator";
+import { shippingRulesFrom } from "@/lib/shipping/rules";
 import { validateCoupon } from "@/lib/checkout/coupon";
 import type { Coupon, Product, StoreSettings } from "@/lib/db/types";
 import type { CartItemInput, CheckoutPaymentMethod } from "@/lib/checkout/schema";
@@ -87,6 +88,8 @@ export async function buildCheckoutQuote(params: {
   couponCode?: string;
   paymentMethod: CheckoutPaymentMethod;
   customerId?: string;
+  /** Delivery state / PIN, when known, for the COD state and PIN rules. */
+  destination?: { state?: string; postalCode?: string };
 }): Promise<CheckoutQuote> {
   const priced = await priceCart(params.items);
   const settings = (await readSettings<StoreSettings>("settings").catch(() => null)) ?? undefined;
@@ -119,6 +122,7 @@ export async function buildCheckoutQuote(params: {
     productsMap: priced.productsById,
     paymentMethod: "cod",
     storeSettings: settings,
+    destination: params.destination,
   });
   const codAvailable = codCheck.isAllowed;
 
@@ -129,9 +133,10 @@ export async function buildCheckoutQuote(params: {
     productsMap: priced.productsById,
     paymentMethod: effectiveMethod === "cod" ? "cod" : "prepaid",
     storeSettings: settings,
+    destination: params.destination,
   });
 
-  const freeShippingThreshold = settings?.freeShippingMinOrder ?? 2000;
+  const freeShippingThreshold = shippingRulesFrom(settings as unknown as Record<string, unknown>).freeShippingMinOrder;
   const subtotal = round2(priced.subtotal);
 
   const shippingCost = round2(shipping.baseShippingCost);

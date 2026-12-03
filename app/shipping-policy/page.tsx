@@ -56,7 +56,7 @@ export default async function ShippingPolicyPage() {
                 </tr>
                 <tr>
                   <td>Cash on Delivery</td>
-                  <td>Plus a {rupees(t.codFee)} handling fee</td>
+                  <td>{!t.codEnabled ? "Not available (pay online)" : t.codFeeText === "no extra charge" ? "No extra charge" : `Plus a handling fee: ${t.codFeeText}`}</td>
                 </tr>
               </tbody>
             </table>

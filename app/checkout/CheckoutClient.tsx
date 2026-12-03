@@ -184,6 +184,10 @@ export default function CheckoutClient() {
     setPrefilled(true);
   }, [customer, authLoading, prefilled]);
 
+  // The delivery state and a complete PIN go with each quote, so a COD rule for a state or PIN
+  // (Admin → Settings → Shipping & COD) shows before the shopper presses Place order.
+  const destState = address.state;
+  const destPin = /^[1-9]\d{5}$/.test(address.postalCode) ? address.postalCode : "";
   const refreshQuote = useCallback(
     async (coupon: string, paymentMethod: PaymentMethod) => {
       if (!items.length) return;
@@ -192,7 +196,13 @@ export default function CheckoutClient() {
         const res = await fetch("/api/checkout/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items, couponCode: coupon || undefined, paymentMethod }),
+          body: JSON.stringify({
+            items,
+            couponCode: coupon || undefined,
+            paymentMethod,
+            state: destState || undefined,
+            postalCode: destPin || undefined,
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -217,7 +227,7 @@ export default function CheckoutClient() {
         setQuoting(false);
       }
     },
-    [items]
+    [items, destState, destPin]
   );
 
   useEffect(() => {

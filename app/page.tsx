@@ -167,9 +167,9 @@ export default async function Home() {
     "100% pure cotton",
     "Made in Jaipur",
     "Our own manufacturing",
-    `Free shipping above ${rupees(terms.freeShippingMinOrder)}`,
+    terms.freeShippingMinOrder === 0 ? "Free shipping on every order" : `Free shipping above ${rupees(terms.freeShippingMinOrder)}`,
     "7-day exchange",
-    "Cash on delivery",
+    ...(terms.codEnabled ? ["Cash on delivery"] : []),
   ];
 
   return (

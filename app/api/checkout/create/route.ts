@@ -58,6 +58,7 @@ export async function POST(request: Request) {
       couponCode: input.couponCode,
       paymentMethod: input.paymentMethod,
       customerId: signedIn?.customer.id,
+      destination: { state: shipping.state, postalCode: shipping.postalCode },
     });
 
     // A coupon that stopped being valid between the quote and here must not be silently dropped:

@@ -62,7 +62,7 @@ export default async function FaqPage() {
         },
         {
           q: "How much is shipping?",
-          a: `Shipping is free on orders of ${rupees(t.freeShippingMinOrder)} and above, and ${rupees(t.shippingFee)} below that. Cash on Delivery adds a ${rupees(t.codFee)} handling fee. The exact amount is always shown at checkout before you pay.`,
+          a: `${t.freeShippingMinOrder === 0 ? "Shipping is free on every order." : `Shipping is free on orders of ${rupees(t.freeShippingMinOrder)} and above, and ${rupees(t.shippingFee)} below that.`} ${!t.codEnabled ? "Cash on Delivery is not available at the moment." : t.codFeeText === "no extra charge" ? "Cash on Delivery has no extra charge." : `Cash on Delivery adds a handling fee of ${t.codFeeText}.`} The exact amount is always shown at checkout before you pay.`,
           link: { href: "/shipping-policy", label: "Shipping policy" },
         },
         {

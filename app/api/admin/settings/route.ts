@@ -29,6 +29,8 @@ async function handlePATCH(request: Request) {
   const updated = { ...current, ...safe };
   await writeSettings("settings", updated);
   invalidate("shipmozo:");
+  // The shipping / FAQ pages quote the shipping & COD rules; show a change at once.
+  invalidate("shipping-terms");
   return NextResponse.json({ settings: withoutSecrets(updated) });
 }
 

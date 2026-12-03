@@ -1,5 +1,6 @@
 import { sellingPrice } from "@/lib/price-rules";
 import type { Product, StoreSettings } from "@/lib/db/types";
+import { codBlockReason, codFeeFor, shippingRulesFrom } from "@/lib/shipping/rules";
 
 export interface ShippingCalculationResult {
   isAllowed: boolean;
@@ -16,12 +17,15 @@ export function calculateShippingAndCodFee(params: {
   productsMap: Map<string, Product>;
   paymentMethod: string;
   storeSettings?: StoreSettings;
+  /** Where it is going, for the COD state / PIN rules. Optional: without it those rules are skipped. */
+  destination?: { state?: string; postalCode?: string };
 }): ShippingCalculationResult {
-  const { items, productsMap, paymentMethod, storeSettings } = params;
+  const { items, productsMap, paymentMethod, storeSettings, destination } = params;
 
-  const defaultShippingFee = storeSettings?.defaultShippingFee ?? 99;
-  const defaultCodFee = storeSettings?.defaultCodFee ?? 60;
-  const freeMinOrder = storeSettings?.freeShippingMinOrder ?? 2000;
+  // Admin → Settings → Shipping & COD (lib/shipping/rules.ts).
+  const rules = shippingRulesFrom(storeSettings as unknown as Record<string, unknown>);
+  const defaultShippingFee = rules.shippingFee;
+  const freeMinOrder = rules.freeShippingMinOrder;
 
   let subtotal = 0;
   let hasCodBlockedProduct = false;
@@ -72,6 +76,14 @@ export function calculateShippingAndCodFee(params: {
     };
   }
 
+  // The store-wide COD rules: switched off, order value limits, blocked states and PIN codes.
+  if (isCod) {
+    const blocked = codBlockReason(rules, { subtotal, state: destination?.state, postalCode: destination?.postalCode });
+    if (blocked) {
+      return { isAllowed: false, error: blocked, baseShippingCost: 0, codFee: 0, totalShippingCost: 0, isFreeShipping: false };
+    }
+  }
+
   // 2. Compute Base Shipping Fee
   let baseShippingCost = defaultShippingFee;
   let isFreeShipping = false;
@@ -81,6 +93,10 @@ export function calculateShippingAndCodFee(params: {
     baseShippingCost = 0;
     isFreeShipping = true;
     freeShippingReason = "All items in cart qualify for Free Shipping";
+  } else if (freeMinOrder === 0) {
+    baseShippingCost = 0;
+    isFreeShipping = true;
+    freeShippingReason = "Free shipping on every order";
   } else if (subtotal >= freeMinOrder) {
     baseShippingCost = 0;
     isFreeShipping = true;
@@ -93,7 +109,7 @@ export function calculateShippingAndCodFee(params: {
     if (hasCustomCodCharge) {
       codFee = customCodShippingTotal;
     } else {
-      codFee = defaultCodFee;
+      codFee = codFeeFor(rules, subtotal);
     }
   }
 
