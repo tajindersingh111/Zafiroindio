@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams, useRouter } from "next/navigation";
+import {trackSearch,resetSearch} from "@/lib/analytics/pixel";
 import ProductCard from "@/components/ProductCard";
 import { useCatalog } from "@/lib/storefront/useCatalog";
 import { Suspense, useState, useEffect } from "react";
@@ -27,6 +28,10 @@ function SearchInner() {
 
   useEffect(() => {
     setInputVal(rawQ);
+    const report = () => trackSearch(rawQ.trim());
+    const timer = setTimeout(report, 0);
+    window.addEventListener("zi-opt-in",report);
+    return () => { clearTimeout(timer); window.removeEventListener("zi-opt-in",report); resetSearch(); };
   }, [rawQ]);
 
   const found = q

@@ -1,3 +1,5 @@
+import { recordPurchase } from "@/lib/analytics/server";
+import { retailerId } from "@/lib/analytics/shared";
 import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -36,6 +38,7 @@ export function buildOrderItems(lines: PricedLine[], productsById: Map<string, P
     const variation = line.variationId ? product?.variations?.find((v) => v.id === line.variationId) : undefined;
     return {
       productId: line.productId,
+      retailerId: retailerId(line.slug || product?.slug || line.productId),
       variationId: line.variationId,
       name: line.name,
       sku: line.sku,
@@ -248,6 +251,10 @@ export async function createDirectOrder(params: CreateDirectOrderParams): Promis
     throw err;
   }
 
+  if (result.order) {
+    const saved = result.order;
+    afterResponse(() => recordPurchase(saved, snapshot.analytics));
+  }
   if (result.status === "created") await runPostOrderTasks(result.order, snapshot, result.onHold);
   return result;
 }

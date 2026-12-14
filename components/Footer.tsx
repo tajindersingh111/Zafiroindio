@@ -198,6 +198,7 @@ export default function Footer() {
             <span>© {new Date().getFullYear()} {contact?.businessName || "Zafiro Indio"}. All rights reserved.</span>
             <div className="footerLegalLinks">
               <Link href="/privacy-policy">Privacy Policy</Link>
+              <button type="button" onClick={()=>window.dispatchEvent(new Event("zi-preferences"))}>Ad preferences</button>
               <span className="dot">•</span>
               <Link href="/terms">Terms &amp; Conditions</Link>
               <span className="dot">•</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import Funnel from "@/components/admin/Funnel";
 import { useEffect, useState } from "react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip,
@@ -38,14 +39,15 @@ export default function AnalyticsPage() {
         <PageHeader title="Analytics" subtitle="Store performance overview" />
         <FilterSelect value={range} onChange={setRange} options={DATE_RANGES} placeholder="" />
       </div>
+      <Funnel />
 
       {loading ? <LoadingSpinner /> : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <StatCard label="Gross Revenue" value={`₹${((ov.grossRevenue ?? 0) / 1000).toFixed(1)}k`} accent="madder" trend={{ value: 12 }} />
+            <StatCard label="Gross Revenue" value={`₹${((ov.grossRevenue ?? 0) / 1000).toFixed(1)}k`} accent="madder" />
             <StatCard label="Net Revenue" value={`₹${((ov.netRevenue ?? 0) / 1000).toFixed(1)}k`} accent="indigo" />
-            <StatCard label="Total Orders" value={String(ov.totalOrders ?? 0)} accent="turmeric" trend={{ value: 8 }} />
-            <StatCard label="Customers" value={String(ov.totalCustomers ?? 0)} accent="green" trend={{ value: 5 }} />
+            <StatCard label="Total Orders" value={String(ov.totalOrders ?? 0)} accent="turmeric" />
+            <StatCard label="Customers" value={String(ov.totalCustomers ?? 0)} accent="green" />
           </div>
 
           <SectionCard title="Revenue Over Time">

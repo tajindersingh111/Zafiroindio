@@ -1,3 +1,4 @@
+import { capture } from "@/lib/analytics/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { buildCheckoutQuote } from "@/lib/checkout/quote";
@@ -19,6 +20,7 @@ import {
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
+  analytics: z.unknown().optional(),
   items: cartItemsSchema,
   shipping: addressSchema,
   /** Omit to bill to the shipping address. */
@@ -73,6 +75,7 @@ export async function POST(request: Request) {
 
     const items = buildOrderItems(quote.pricedLines, quote.productsById);
     const snapshot = {
+      analytics: capture(request,input.analytics),
       items,
       subtotal: quote.subtotal,
       discount: quote.discount,

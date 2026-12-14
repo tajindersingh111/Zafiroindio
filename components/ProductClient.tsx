@@ -9,7 +9,7 @@ import { useCatalog } from "@/lib/storefront/useCatalog";
 import { useStore } from "./StoreProvider";
 import CheckoutButton from "./CheckoutButton";
 import { img as optimizedImg, imgSrcSet, fallbackToOriginal } from "@/lib/img";
-import { trackAddToCart, trackViewContent } from "@/lib/analytics/pixel";
+import { trackViewContent, resetView } from "@/lib/analytics/pixel";
 import { listPrice, sellingPrice } from "@/lib/price-rules";
 
 const SPEC_ICONS: Record<string, LucideIcon> = {
@@ -28,7 +28,12 @@ export default function ProductClient({ p, story, makers }: { p: Product; story?
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => trackViewContent({ id: p.slug, name: p.name, price: p.price, quantity: 1 }), [p.slug]);
+  useEffect(() => {
+    const report = () => trackViewContent({ id: p.slug, name: p.name, price: p.price, quantity: 1 });
+    const timer = setTimeout(report, 0);
+    window.addEventListener("zi-opt-in", report);
+    return () => { clearTimeout(timer); window.removeEventListener("zi-opt-in", report); resetView(); };
+  }, [p.slug, p.name, p.price]);
 
   // Extract all variation attributes safely across variations
   const variationAttributeMap = useMemo(() => {
@@ -136,9 +141,8 @@ export default function ProductClient({ p, story, makers }: { p: Product; story?
   const [shareMsg, setShareMsg] = useState("");
   const addToCart = () => {
     const productToAdd = matchingVariation ? { ...p, price: currentPrice, oldPrice: currentOldPrice } : p;
-    for (let i = 0; i < qty; i++) add(productToAdd, size, color);
+    add(productToAdd, size, color, qty);
     setAddedQty(qty);
-    trackAddToCart({ id: matchingVariation?.sku || p.slug, name: p.name, price: currentPrice, quantity: qty });
   };
   const share = async () => {
     const url = window.location.href;

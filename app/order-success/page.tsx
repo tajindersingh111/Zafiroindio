@@ -6,16 +6,20 @@ import Link from "next/link";
 import { Check, ShoppingBag, ArrowRight, Package, FileText, Truck, RotateCcw } from "lucide-react";
 import { useStore } from "@/components/StoreProvider";
 import { img } from "@/lib/img";
+import { clearBuyNow } from "@/lib/checkout/buy-now";
+import { confirmed } from "@/lib/analytics/shared";
 import { trackPurchase } from "@/lib/analytics/pixel";
 
 type PublicOrder = {
+  status: string;
+  paymentStatus: string;
   orderNumber: string;
   customerFirstName: string;
   city: string;
   total: number;
   paymentMethod: string;
   estimatedDelivery?: string;
-  items: { name: string; quantity: number; price: number; image?: string }[];
+  items: { retailerId?: string; productId: string; name: string; quantity: number; price: number; image?: string }[];
 };
 
 function OrderSuccessContent() {
@@ -29,9 +33,17 @@ function OrderSuccessContent() {
   const [order, setOrder] = useState<PublicOrder | null>(null);
   const [invoiceUrl, setInvoiceUrl] = useState("");
   const tries = useRef(0);
+  useEffect(() => {
+    if (!order) return;
+    const report = () => trackPurchase(order);
+    report();
+    window.addEventListener("zi-opt-in", report);
+    return () => window.removeEventListener("zi-opt-in", report);
+  }, [order]);
 
   useEffect(() => {
     if (!ref) return;
+    tries.current = 0;
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
 
@@ -45,29 +57,20 @@ function OrderSuccessContent() {
         const data = await res.json();
         if (stop) return;
         if (data.status === "ready") {
+          if (!confirmed(data.order) && data.order.status !== "on_hold") return setState("slow");
           setOrder(data.order);
           setInvoiceUrl(data.invoiceUrl);
           setState("ready");
-          // Meta Pixel Purchase, once per order even if the page is reloaded.
+
           try {
-            const key = `zafiro-px-purchase:${data.order.orderNumber}`;
-            if (!localStorage.getItem(key)) {
-              const o: PublicOrder = data.order;
-              trackPurchase(
-                o.orderNumber,
-                o.items.map((i) => ({ id: i.name, name: i.name, price: i.price, quantity: i.quantity })),
-                o.total
-              );
-              localStorage.setItem(key, "1");
+            const key = "zi-pending:"+ref;
+            if (sessionStorage.getItem(key) || (!data.source && !sessionStorage.getItem("zi-done:"+ref))) {
+              if (data.source === "buy-now") clearBuyNow();
+              else clearCart();
+              sessionStorage.removeItem(key);
+              sessionStorage.setItem("zi-done:"+ref,"1");
             }
           } catch {}
-          // Buy it now never touched the cart, so only a cart checkout empties it.
-          let source = "cart";
-          try {
-            source = sessionStorage.getItem(`zafiro-checkout:${ref}`) || "cart";
-            sessionStorage.removeItem(`zafiro-checkout:${ref}`);
-          } catch {}
-          if (source === "cart") clearCart();
           return;
         }
         if (data.status === "failed" || (failedRedirect && tries.current >= 2)) return setState("failed");
@@ -83,7 +86,7 @@ function OrderSuccessContent() {
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref]);
+  }, [ref, oid, failedRedirect]);
 
   return (
     <main className="blockprint-bg" style={{ padding: "64px 20px", minHeight: "75vh", display: "flex", alignItems: "center", justifyContent: "center" }}>

@@ -51,10 +51,6 @@ export default function AbandonedCartsPage() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchCarts();
-  }, []);
-
   function fetchCarts() {
     setLoading(true);
     fetch("/api/admin/abandoned-carts")
@@ -65,6 +61,10 @@ export default function AbandonedCartsPage() {
         setLoading(false);
       });
   }
+
+  useEffect(() => {
+    fetchCarts();
+  }, []);
 
   const [sending, setSending] = useState("");
 

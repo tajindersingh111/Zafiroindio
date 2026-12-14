@@ -1,5 +1,6 @@
 "use client";
-import {createContext,useContext,useEffect,useMemo,useState} from "react";
+import {createContext,useContext,useEffect,useMemo,useRef,useState} from "react";
+import { trackAddToCart } from "@/lib/analytics/pixel";
 import {Product} from "@/lib/data";
 import { priceFor } from "@/lib/variation-price";
 
@@ -8,7 +9,7 @@ type CartItem={product:Product;qty:number;size:string;color:string};
 type Store={
   cart:CartItem[];
   wishlist:string[];
-  add:(p:Product,size:string,color:string)=>void;
+  add:(p:Product,size:string,color:string,quantity?:number)=>void;
   remove: (slug: string, size?: string, color?: string) => void;
   setQty: (slug: string, qty: number, size?: string, color?: string) => void;
   clearCart: () => void;
@@ -59,16 +60,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [wishlist, isLoaded]);
 
-  const add = (product: Product, size: string, color: string) =>
+  const additions = useRef<CartItem[]>([]);
+  useEffect(() => {
+    for (const item of additions.current.splice(0)) {
+      if (cart.some(x => x.product.slug === item.product.slug && x.size === item.size && x.color === item.color && x.qty >= item.qty)) {
+        trackAddToCart({id:item.product.slug, name:item.product.name, price:item.product.price, quantity:item.qty});
+      }
+    }
+  }, [cart]);
+
+  const add = (product: Product, size: string, color: string, quantity = 1) => {
+    additions.current.push({product,size,color,qty:quantity});
     setCart(c => {
       const i = c.findIndex(x => x.product.slug === product.slug && x.size === size && x.color === color);
       if (i >= 0) {
         const n = [...c];
-        n[i] = { ...n[i], qty: n[i].qty + 1 };
+        n[i] = { ...n[i], qty: n[i].qty + quantity };
         return n;
       }
-      return [...c, { product, qty: 1, size, color }];
+      return [...c, { product, qty: quantity, size, color }];
     });
+  };
 
   const remove = (slug: string, size?: string, color?: string) =>
     setCart(c =>

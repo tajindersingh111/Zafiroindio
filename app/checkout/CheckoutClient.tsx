@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {checkoutEvent,context,consent} from "@/lib/analytics/pixel";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Loader2, Truck, BadgePercent, ShieldCheck, Wallet, Banknote, X } from "lucide-react";
@@ -14,6 +15,7 @@ import { clearBuyNow, readBuyNow, type BuyNowItem } from "@/lib/checkout/buy-now
 type PaymentMethod = "razorpay" | "cod";
 
 interface QuoteLine {
+  slug: string;
   productId: string;
   name: string;
   image?: string;
@@ -117,8 +119,8 @@ export default function CheckoutClient() {
   const inflight = useRef(false);
 
   const items = useMemo(
-    () => buyNow ?? cart.map((x) => ({ productId: x.product.slug, qty: x.qty, size: x.size, color: x.color })),
-    [buyNow, cart]
+    () => isBuyNow ? (buyNow ?? []) : cart.map((x) => ({ productId: x.product.slug, qty: x.qty, size: x.size, color: x.color })),
+    [isBuyNow, buyNow, cart]
   );
   const ready = cartReady && buyNowReady;
   const hasLines = items.length > 0;
@@ -188,8 +190,11 @@ export default function CheckoutClient() {
   // (Admin → Settings → Shipping & COD) shows before the shopper presses Place order.
   const destState = address.state;
   const destPin = /^[1-9]\d{5}$/.test(address.postalCode) ? address.postalCode : "";
+  const requestId = useRef(0);
+  const initiated = useRef(false);
   const refreshQuote = useCallback(
     async (coupon: string, paymentMethod: PaymentMethod) => {
+      const version = ++requestId.current;
       if (!items.length) return;
       setQuoting(true);
       try {
@@ -205,6 +210,7 @@ export default function CheckoutClient() {
           }),
         });
         const data = await res.json().catch(() => ({}));
+        if (version !== requestId.current) return;
         if (!res.ok) {
           setError(data.error || "We could not price your cart.");
           setQuote(null);
@@ -222,9 +228,10 @@ export default function CheckoutClient() {
           setCouponMessage("");
         }
       } catch {
+        if (version !== requestId.current) return;
         setError("Network error. Please try again.");
       } finally {
-        setQuoting(false);
+        if (version === requestId.current) setQuoting(false);
       }
     },
     [items, destState, destPin]
@@ -233,6 +240,17 @@ export default function CheckoutClient() {
   useEffect(() => {
     void refreshQuote(appliedCoupon, method);
   }, [refreshQuote, appliedCoupon, method]);
+
+  useEffect(() => {
+    function report() {
+      if (!quote || initiated.current || consent() !== "yes") return;
+      initiated.current = true;
+      checkoutEvent("InitiateCheckout", quote);
+    }
+    report();
+    window.addEventListener("zi-opt-in",report);
+    return () => window.removeEventListener("zi-opt-in",report);
+  },[quote]);
 
   /**
    * Abandoned-cart capture.
@@ -291,10 +309,11 @@ export default function CheckoutClient() {
   }
 
   async function placeOrder() {
-    if (inflight.current || !quote) return;
+    if (inflight.current || !quote || quoting || !hasLines) return;
     if (!validate()) return;
 
     inflight.current = true;
+    checkoutEvent("AddPaymentInfo", quote, address.state);
     setPlacing(true);
     setError("");
 
@@ -309,6 +328,7 @@ export default function CheckoutClient() {
             shipping: { ...address, email: address.email || undefined, address2: address.address2 || undefined },
             couponCode: appliedCoupon || undefined,
             paymentMethod: method,
+            analytics: context(address.state),
             source: buyNow ? "buy-now" : "cart",
           }),
         }),
@@ -350,6 +370,7 @@ export default function CheckoutClient() {
       }
 
       if (outcome.status === "failed") {
+        checkoutEvent("PaymentFailed", quote, address.state);
         setError(outcome.message);
         return;
       }
@@ -367,6 +388,7 @@ export default function CheckoutClient() {
       const verified = await verifyRes.json().catch(() => ({}));
 
       if (!verifyRes.ok) {
+        if (verifyRes.status === 402) checkoutEvent("PaymentFailed", quote, address.state);
         // The money may well have left: never tell the shopper to just pay again.
         setError(
           verified.error ||
@@ -375,7 +397,8 @@ export default function CheckoutClient() {
         return;
       }
 
-      finishCart();
+      if (!verified.pending) finishCart();
+      else try { sessionStorage.setItem("zi-pending:"+data.ref,"1"); } catch {}
       router.replace(verified.redirectTo || `/order-success?ref=${data.ref}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");

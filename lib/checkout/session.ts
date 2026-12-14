@@ -18,6 +18,7 @@ import type { Address, OrderItem, PaymentMethod } from "@/lib/db/types";
  */
 
 export interface CheckoutSnapshot {
+  analytics?: import("@/lib/analytics/server").Attribution;
   items: OrderItem[];
   subtotal: number;
   discount: number;

@@ -1,3 +1,4 @@
+import { retailerId } from "@/lib/analytics/shared";
 import { prisma } from "@/lib/db/prisma";
 import { sellingPrice } from "@/lib/price-rules";
 import { Prisma } from "@prisma/client";
@@ -275,6 +276,7 @@ export async function createOrderFromCheckout(n: NormalizedCheckoutOrder, eventI
         catalogSubtotal += catalogPrice * line.quantity;
         items.push({
           productId: product.id,
+          retailerId: retailerId(product.slug || product.id),
           variationId,
           name: product.name,
           sku: variation?.sku ?? product.sku,

@@ -138,6 +138,7 @@ export interface OrderCostSnapshot {
 }
 
 export interface OrderItem {
+  retailerId?: string;
   productId: string;
   variationId?: string;
   name: string;

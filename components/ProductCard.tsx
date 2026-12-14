@@ -5,7 +5,6 @@ import { Heart, Sparkles, Check } from "lucide-react";
 import { Product } from "@/lib/data";
 import { useStore } from "./StoreProvider";
 import { img, imgSrcSet, fallbackToOriginal } from "@/lib/img";
-import { trackAddToCart } from "@/lib/analytics/pixel";
 import { priceFor } from "@/lib/variation-price";
 
 export default function ProductCard({ p }: { p: Product }) {
@@ -36,14 +35,13 @@ export default function ProductCard({ p }: { p: Product }) {
 
     add({ ...p, ...shown }, selectedSize, p.colors[0] || "");
     setAddedSuccess(true);
-    trackAddToCart({ id: p.slug, name: p.name, price: shown.price, quantity: 1 });
     setTimeout(() => setAddedSuccess(false), 1800);
   }
 
   return (
     <article 
       className="group relative bg-[#fcfbfa] border border-[#e8e2d8] hover:border-[#c5a028]/60 transition-all duration-300 hover:shadow-xl hover:shadow-[#12192c]/5 rounded-sm overflow-hidden flex flex-col"
-      onMouseEnter={() => setIsHovered(true)}
+      onMouseEnter={() => setIsHovered(window.matchMedia("(hover: hover)").matches)}
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* Card Image Container */}
@@ -58,7 +56,7 @@ export default function ProductCard({ p }: { p: Product }) {
             alt={`${p.name} luxury bedsheet`}
             loading="lazy"
             className={`w-full h-full object-cover object-center transition-all duration-700 ease-out ${
-              isHovered && hasSecondImage ? "scale-105 opacity-0" : "scale-100 opacity-100"
+              isHovered && hasSecondImage ? "scale-105 opacity-100" : "scale-100 opacity-100"
             }`}
             onError={(e) => {
               // Resized copy failed -> original file; original failed too -> neutral placeholder. Never loops.
@@ -77,7 +75,7 @@ export default function ProductCard({ p }: { p: Product }) {
           />
 
           {/* Secondary Hover Image */}
-          {hasSecondImage && (
+          {isHovered && hasSecondImage && (
             <img
               src={img(p.images[1], 640)}
               srcSet={imgSrcSet(p.images[1], [384, 640, 828])}

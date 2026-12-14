@@ -17,9 +17,9 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const LOOKUP_EVERY_MS = 4_000;
 const lastLookup = new Map<string, number>();
 
-function ready(order: Order, ref: string) {
+function ready(order: Order, ref: string, source?: string) {
   return NextResponse.json(
-    { status: "ready", order: publicOrderView(order), invoiceUrl: `/api/invoices/${encodeURIComponent(order.orderNumber)}/download?ref=${ref}` },
+    { status: "ready", source, order: publicOrderView(order), invoiceUrl: `/api/invoices/${encodeURIComponent(order.orderNumber)}/download?ref=${ref}` },
     { headers: NO_STORE }
   );
 }
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
   if (payment) {
     if (payment.orderId) {
       const order = await getDoc<Order>("orders", payment.orderId);
-      if (order) return ready(order, ref);
+      if (order) return ready(order, ref, payment.source);
     }
     if (payment.status === "failed") return NextResponse.json({ status: "failed" }, { headers: NO_STORE });
 
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
       lastLookup.set(ref, now);
       if (lastLookup.size > 10_000) lastLookup.clear();
       const result = await confirmByRazorpayLookup(payment);
-      if (result.status === "confirmed") return ready(result.order, ref);
+      if (result.status === "confirmed") return ready(result.order, ref, payment.source);
       if (result.status === "failed") return NextResponse.json({ status: "failed" }, { headers: NO_STORE });
     }
     return NextResponse.json({ status: "pending" }, { headers: NO_STORE });

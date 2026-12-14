@@ -20,8 +20,8 @@ export type ConfirmResult =
   | { status: "failed"; reason: string }
   | { status: "pending"; reason: string };
 
-/** Razorpay states that mean the money is ours. `authorized` is included because we auto-capture. */
-const PAID_STATES = new Set(["captured", "authorized"]);
+// Authorization can expire without capture.
+const PAID_STATES = new Set(["captured"]);
 
 export async function confirmRazorpayPayment(
   session: PaymentSession,

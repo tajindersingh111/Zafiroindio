@@ -14,17 +14,20 @@ const KEY = "zafiro-buy-now";
 
 export type BuyNowItem = Pick<CartItemInput, "productId" | "qty" | "size" | "color">;
 
+let memory: {items: BuyNowItem[]; at:number} | undefined;
 export function stashBuyNow(items: BuyNowItem[]): void {
+  memory = {items, at:Date.now()};
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ items, at: Date.now() }));
   } catch {
-    // Private mode / storage disabled: checkout falls back to the cart.
+    // The in-memory copy survives the client-side navigation.
   }
 }
 
 /** The stashed line, if it was put there in the last 30 minutes. */
 export function readBuyNow(): BuyNowItem[] | null {
   try {
+    if (memory && Date.now()-memory.at < 1800000) return memory.items;
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { items?: unknown; at?: unknown };
@@ -40,6 +43,7 @@ export function readBuyNow(): BuyNowItem[] | null {
 }
 
 export function clearBuyNow(): void {
+  memory = undefined;
   try {
     sessionStorage.removeItem(KEY);
   } catch {

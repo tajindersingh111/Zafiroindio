@@ -43,6 +43,6 @@ export function publicOrderView(order: Order) {
     courierName: order.courierName,
     trackingUrl: order.trackingUrl,
     estimatedDelivery: order.estimatedDelivery,
-    items: (order.items || []).map((i) => ({ name: i.name, quantity: i.quantity, price: i.price, image: i.image, attributes: i.attributes })),
+    items: (order.items || []).map((i) => ({ retailerId: i.retailerId, productId: i.productId, name: i.name, quantity: i.quantity, price: i.price, image: i.image, attributes: i.attributes })),
   };
 }
