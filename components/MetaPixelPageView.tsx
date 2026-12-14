@@ -47,10 +47,9 @@ export default function MetaPixelPageView() {
     }
     const preferences=()=>setAsk(true);
     window.addEventListener("zi-preferences",preferences);
-    const timeout=setTimeout(()=>setAsk(!consent()),0);
     report();
     window.addEventListener("zi-opt-in",report);
-    return ()=>{clearTimeout(timeout);window.removeEventListener("zi-preferences",preferences);window.removeEventListener("zi-opt-in",report);};
+    return ()=>{window.removeEventListener("zi-preferences",preferences);window.removeEventListener("zi-opt-in",report);};
   },[pathname]);
   function choose(value:string) {
     try {
